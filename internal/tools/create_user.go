@@ -9,7 +9,7 @@ import (
 	"github.com/mark3labs/mcp-go/server"
 )
 
-func registerCreateUser(s *server.MCPServer, client *redmine.Client) {
+func registerCreateUser(s *server.MCPServer, client *redmine.Client, gate *writeGate) {
 	tool := mcp.NewTool("create_user",
 		mcp.WithDescription("Create a new Redmine user account (requires an admin API key). Without a password, Redmine generates one. The account is not member of any project yet — follow up with add_project_member."),
 		mcp.WithString("login",
@@ -38,6 +38,7 @@ func registerCreateUser(s *server.MCPServer, client *redmine.Client) {
 			mcp.Description("Force a password change at first login (default false)"),
 		),
 		withChangeSummary(),
+		withConfirmationMode(),
 		mcp.WithReadOnlyHintAnnotation(false),
 		mcp.WithDestructiveHintAnnotation(true),
 		mcp.WithIdempotentHintAnnotation(false),
@@ -73,24 +74,24 @@ func registerCreateUser(s *server.MCPServer, client *redmine.Client) {
 		if sendInfo {
 			notify = "yes, credentials emailed to the user"
 		}
-		if abort := confirmWrite(ctx, s,
+		return gate.run(ctx, s, req,
 			fmt.Sprintf("Create user account %q on %s", params.Login, client.BaseURL()),
 			why,
 			[]string{
 				summarize("Name", params.Firstname+" "+params.Lastname),
+				summarize("Force password change", fmt.Sprint(params.MustChangePasswd)),
 				summarize("Email", params.Mail),
 				summarize("Password", passwordMode),
 				summarize("Send account info by email", notify),
-			}); abort != nil {
-			return abort, nil
-		}
+			}, func() (*mcp.CallToolResult, error) {
 
-		user, err := client.CreateUser(params, sendInfo)
-		if err != nil {
-			return mcp.NewToolResultError(fmt.Sprintf("create failed: %v", err)), nil
-		}
+				user, err := client.CreateUser(params, sendInfo)
+				if err != nil {
+					return mcp.NewToolResultError(fmt.Sprintf("create failed: %v", err)), nil
+				}
 
-		return mcp.NewToolResultText(fmt.Sprintf("User #%d created: %s %s (%s, %s)\n%s/users/%d\nAdd them to a project with add_project_member.",
-			user.ID, user.Firstname, user.Lastname, user.Login, user.Mail, client.BaseURL(), user.ID)), nil
+				return mcp.NewToolResultText(fmt.Sprintf("User #%d created: %s %s (%s, %s)\n%s/users/%d\nAdd them to a project with add_project_member.",
+					user.ID, user.Firstname, user.Lastname, user.Login, user.Mail, client.BaseURL(), user.ID)), nil
+			})
 	})
 }

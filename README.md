@@ -38,6 +38,39 @@ Read and write issues, comments, attachments, and projects — pick whichever in
 
 Tools accept human-readable names for statuses, trackers, assignees, and versions — they are resolved to IDs automatically.
 
+## Confirmation in MCP clients
+
+All six write tools require `change_summary`. By default (`confirmation_mode: "auto"`),
+clients advertising elicitation receive a native confirmation form. If elicitation
+is unavailable, the tool returns a draft without writing to Redmine.
+
+1. Display the draft's complete `preview` to the user.
+2. Wait for explicit approval in a **subsequent user message**.
+3. Call `confirm_pending` with its `token` and `confirmed: true`.
+
+Tokens are opaque, session-bound, valid for ten minutes and consumed atomically
+before execution, including on API failure. The server stores the resolved write
+parameters in memory; restart invalidates all drafts. No password is placed in the
+token or preview. The token protects payload integrity and prevents replay; it does
+not prove human approval, which the client must obtain before calling the tool.
+
+If a client advertises elicitation but cannot display it, explicitly choose
+`confirmation_mode: "draft"`. A decline, cancellation or timeout never automatically
+creates a draft or authorizes a retry. A decline can originate from client policy,
+not necessarily from a human. Obtain new user instructions before changing modes.
+Explicit draft mode takes precedence over `REDMINE_AUTO_WRITE=1`.
+
+`diagnose_confirmation` reports the negotiated client capabilities and the active
+AUTO_WRITE setting. With `probe: true`, it requests a harmless native confirmation,
+even when AUTO_WRITE is enabled, and reports the result. It never calls Redmine or
+creates a pending write. Use this to check the actual client bridge before assuming
+the model lacks elicitation support.
+
+`REDMINE_AUTO_WRITE=1` still bypasses confirmation in auto mode; use it only with a
+client that already gates writes. CLI commands retain their existing behavior.
+These two confirmation tools are MCP-only. Restart the MCP connection after installing
+an updated binary to expose them to the client.
+
 ## Two ways to run it
 
 The same binary detects how it was invoked:
@@ -51,7 +84,7 @@ redmine-mcp <command> [flags]        # CLI mode (see below)
 
 ### CLI mode
 
-Every MCP tool has a kebab-case CLI equivalent. Each subcommand has its own `--help`:
+Every Redmine operation has a kebab-case CLI equivalent. Each subcommand has its own `--help`:
 
 ```bash
 redmine-mcp get-issue 7415

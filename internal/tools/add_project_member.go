@@ -11,7 +11,7 @@ import (
 	"github.com/mark3labs/mcp-go/server"
 )
 
-func registerAddProjectMember(s *server.MCPServer, client *redmine.Client) {
+func registerAddProjectMember(s *server.MCPServer, client *redmine.Client, gate *writeGate) {
 	tool := mcp.NewTool("add_project_member",
 		mcp.WithDescription("Add an existing user to a Redmine project with one or more roles (requires the 'manage members' permission or an admin API key). Use search_users to find the user and list_roles for the role names."),
 		mcp.WithString("project",
@@ -27,6 +27,7 @@ func registerAddProjectMember(s *server.MCPServer, client *redmine.Client) {
 			mcp.Required(),
 		),
 		withChangeSummary(),
+		withConfirmationMode(),
 		mcp.WithReadOnlyHintAnnotation(false),
 		mcp.WithDestructiveHintAnnotation(true),
 		mcp.WithIdempotentHintAnnotation(false),
@@ -59,29 +60,28 @@ func registerAddProjectMember(s *server.MCPServer, client *redmine.Client) {
 			return mcp.NewToolResultError(fmt.Sprintf("invalid roles: %v", err)), nil
 		}
 
-		if abort := confirmWrite(ctx, s,
+		return gate.run(ctx, s, req,
 			fmt.Sprintf("Add a member to project %q on %s", project, client.BaseURL()),
 			why,
 			[]string{
 				summarize("User", fmt.Sprintf("%s (id %d)", user, userID)),
 				summarize("Roles", roles),
-			}); abort != nil {
-			return abort, nil
-		}
+			}, func() (*mcp.CallToolResult, error) {
 
-		m, err := client.AddMembership(project, userID, roleIDs)
-		if err != nil {
-			return mcp.NewToolResultError(fmt.Sprintf("add member failed: %v", err)), nil
-		}
+				m, err := client.AddMembership(project, userID, roleIDs)
+				if err != nil {
+					return mcp.NewToolResultError(fmt.Sprintf("add member failed: %v", err)), nil
+				}
 
-		names := make([]string, len(m.Roles))
-		for i, r := range m.Roles {
-			names[i] = r.Name
-		}
-		who := user
-		if m.User != nil && m.User.Name != "" {
-			who = m.User.Name
-		}
-		return mcp.NewToolResultText(fmt.Sprintf("%s added to project %s with role(s): %s", who, project, strings.Join(names, ", "))), nil
+				names := make([]string, len(m.Roles))
+				for i, r := range m.Roles {
+					names[i] = r.Name
+				}
+				who := user
+				if m.User != nil && m.User.Name != "" {
+					who = m.User.Name
+				}
+				return mcp.NewToolResultText(fmt.Sprintf("%s added to project %s with role(s): %s", who, project, strings.Join(names, ", "))), nil
+			})
 	})
 }

@@ -40,7 +40,7 @@ func runMCP(client *redmine.Client) int {
 
 When reading an issue with get_issue, if the issue contains a substantial description or requirements that imply implementation work, suggest entering plan mode to design the approach before coding.
 
-Write tools (create_issue, update_issue, update_comment) ask the user to confirm through an elicitation prompt before anything reaches Redmine. An aborted write means the user said no: report it and do not retry without new instructions.`),
+Write tools ask for native elicitation or return a pending draft when unsupported. Show every draft and wait for explicit user approval in a subsequent message before confirm_pending. A token alone is not approval. Use confirmation_mode=draft explicitly for clients that cannot display elicitation. Decline/cancel may come from client policy, not the human: report it and do not retry or switch modes without new instructions. diagnose_confirmation reports capabilities and optionally probes elicitation without writing.`),
 	)
 
 	tools.RegisterAll(s, client)

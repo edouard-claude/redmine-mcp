@@ -9,7 +9,7 @@ import (
 	"github.com/mark3labs/mcp-go/server"
 )
 
-func registerUpdateIssue(s *server.MCPServer, client *redmine.Client) {
+func registerUpdateIssue(s *server.MCPServer, client *redmine.Client, gate *writeGate) {
 	tool := mcp.NewTool("update_issue",
 		mcp.WithDescription("Update a Redmine issue. Can change fields (status, assignee, done_ratio, etc.) and/or add a comment via the 'notes' parameter."),
 		mcp.WithNumber("issue_id",
@@ -41,6 +41,7 @@ func registerUpdateIssue(s *server.MCPServer, client *redmine.Client) {
 			mcp.Description("New priority numeric ID"),
 		),
 		withChangeSummary(),
+		withConfirmationMode(),
 		mcp.WithReadOnlyHintAnnotation(false),
 		mcp.WithDestructiveHintAnnotation(true),
 		mcp.WithIdempotentHintAnnotation(false),
@@ -137,14 +138,13 @@ func registerUpdateIssue(s *server.MCPServer, client *redmine.Client) {
 			summarize("New description", req.GetString("description", "")),
 			summarize("Comment posted on the issue", req.GetString("notes", "")),
 		}
-		if abort := confirmWrite(ctx, s, title, why, fields); abort != nil {
-			return abort, nil
-		}
+		return gate.run(ctx, s, req, title, why, fields, func() (*mcp.CallToolResult, error) {
 
-		if err := client.UpdateIssue(issueID, params); err != nil {
-			return mcp.NewToolResultError(fmt.Sprintf("update failed: %v", err)), nil
-		}
+			if err := client.UpdateIssue(issueID, params); err != nil {
+				return mcp.NewToolResultError(fmt.Sprintf("update failed: %v", err)), nil
+			}
 
-		return mcp.NewToolResultText(fmt.Sprintf("Issue #%d updated successfully.", issueID)), nil
+			return mcp.NewToolResultText(fmt.Sprintf("Issue #%d updated successfully.", issueID)), nil
+		})
 	})
 }

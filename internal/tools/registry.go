@@ -7,6 +7,8 @@ import (
 
 // RegisterAll registers all MCP tools on the server.
 func RegisterAll(s *server.MCPServer, client *redmine.Client) {
+	gate := newWriteGate()
+	gate.register(s)
 	registerGetIssue(s, client)
 	registerSearchIssues(s, client)
 	registerGetComments(s, client)
@@ -18,10 +20,10 @@ func RegisterAll(s *server.MCPServer, client *redmine.Client) {
 	registerListRoles(s, client)
 	registerListGroups(s, client)
 	registerListProjectMembers(s, client)
-	registerCreateIssue(s, client)
-	registerUpdateIssue(s, client)
-	registerUpdateComment(s, client)
-	registerCreateUser(s, client)
-	registerAddProjectMember(s, client)
-	registerAddGroupUser(s, client)
+	registerCreateIssue(s, client, gate)
+	registerUpdateIssue(s, client, gate)
+	registerUpdateComment(s, client, gate)
+	registerCreateUser(s, client, gate)
+	registerAddProjectMember(s, client, gate)
+	registerAddGroupUser(s, client, gate)
 }

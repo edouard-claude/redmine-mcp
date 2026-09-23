@@ -81,25 +81,22 @@ Flags must precede positional args (stdlib `flag` limitation).
 
 ## Human-in-the-loop (write tools)
 
-`internal/tools/confirm.go` gates the write tools: before anything reaches
-Redmine, `confirmWrite` sends an `elicitation/create` request showing exactly
-what will be written (subject, changed fields, full note/description text) and
-waits for an explicit `confirm: true`.
+`internal/tools/confirm.go` implements native elicitation; `pending.go` provides
+session-bound drafts and one-use confirmation tokens for all six write tools.
 
-- Every write tool requires a `change_summary` parameter: the calling model
-  must explain, in the user's language, what it is about to change and why.
-  The text is shown verbatim at the top of the confirmation prompt (and in the
-  client's own permission dialog when `REDMINE_AUTO_WRITE=1`).
-
-- **Fail-closed** — decline, cancel, a missing `confirm` field, a client that
-  never advertised the `elicitation` capability, or no answer within 10 minutes
-  all abort the write.
-- The client capability is checked *before* sending: mcp-go does not check it
-  and would block the tool call until the context expires.
-- `REDMINE_AUTO_WRITE=1` skips the whole flow — for clients that already prompt
-  before every tool call.
-- The CLI path (`internal/cli`) is deliberately not gated: the human is the one
-  typing the command.
+- Every write requires `change_summary` and accepts `confirmation_mode: auto|draft`.
+- Auto mode uses elicitation when advertised, otherwise returns a pending draft.
+- Explicit draft mode always returns a draft, even with `REDMINE_AUTO_WRITE=1`.
+- Show the full preview, then wait for approval in a subsequent user message before
+  calling `confirm_pending(token, confirmed: true)`. Tokens are not proof of approval.
+- Resolved parameters stay in server memory. Tokens expire after ten minutes or
+  restart and are consumed atomically before the write, even on API failure.
+- Decline/cancel/timeouts abort without fallback. A client policy may produce a
+  decline; do not attribute it automatically to the user or retry without new instructions.
+- `diagnose_confirmation(probe: true)` tests native elicitation without a Redmine write.
+- `REDMINE_AUTO_WRITE=1` bypasses confirmation in auto mode only.
+- CLI writes are deliberately ungated: the human types the command.
+- Tests: `go test -race ./...`; use a fake HTTP server, never production writes.
 
 ## Conventions
 

@@ -9,7 +9,7 @@ import (
 	"github.com/mark3labs/mcp-go/server"
 )
 
-func registerCreateIssue(s *server.MCPServer, client *redmine.Client) {
+func registerCreateIssue(s *server.MCPServer, client *redmine.Client, gate *writeGate) {
 	tool := mcp.NewTool("create_issue",
 		mcp.WithDescription("Create a new Redmine issue. Requires project and subject at minimum."),
 		mcp.WithString("project",
@@ -42,6 +42,7 @@ func registerCreateIssue(s *server.MCPServer, client *redmine.Client) {
 			mcp.Description("Parent issue ID for subtasks"),
 		),
 		withChangeSummary(),
+		withConfirmationMode(),
 		mcp.WithReadOnlyHintAnnotation(false),
 		mcp.WithDestructiveHintAnnotation(true),
 		mcp.WithIdempotentHintAnnotation(false),
@@ -124,26 +125,26 @@ func registerCreateIssue(s *server.MCPServer, client *redmine.Client) {
 			params.ParentIssueID = parentID
 		}
 
-		if abort := confirmWrite(ctx, s,
+		return gate.run(ctx, s, req,
 			fmt.Sprintf("Create a new issue in project %q on %s", project, client.BaseURL()),
 			why,
 			[]string{
 				summarize("Subject", subject),
+				summarize("Priority ID", fmt.Sprint(params.PriorityID)),
 				summarize("Tracker", req.GetString("tracker", "")),
 				summarize("Status", req.GetString("status", "")),
 				summarize("Assignee", req.GetString("assignee", "")),
 				summarize("Version", req.GetString("version", "")),
 				parentSummary(params.ParentIssueID),
 				summarize("Description", params.Description),
-			}); abort != nil {
-			return abort, nil
-		}
+			}, func() (*mcp.CallToolResult, error) {
 
-		issue, err := client.CreateIssue(params)
-		if err != nil {
-			return mcp.NewToolResultError(fmt.Sprintf("create failed: %v", err)), nil
-		}
+				issue, err := client.CreateIssue(params)
+				if err != nil {
+					return mcp.NewToolResultError(fmt.Sprintf("create failed: %v", err)), nil
+				}
 
-		return mcp.NewToolResultText(fmt.Sprintf("Issue #%d created: %s\n%s/issues/%d", issue.ID, issue.Subject, client.BaseURL(), issue.ID)), nil
+				return mcp.NewToolResultText(fmt.Sprintf("Issue #%d created: %s\n%s/issues/%d", issue.ID, issue.Subject, client.BaseURL(), issue.ID)), nil
+			})
 	})
 }

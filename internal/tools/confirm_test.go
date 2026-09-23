@@ -49,6 +49,7 @@ func accepted(content any) *mcp.ElicitationResult {
 }
 
 func TestConfirmWrite(t *testing.T) {
+	t.Setenv("REDMINE_AUTO_WRITE", "")
 	tests := []struct {
 		name    string
 		result  *mcp.ElicitationResult
@@ -150,10 +151,10 @@ func TestSummarize(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 
-	long := strings.Repeat("é", maxPreview+10)
+	long := strings.Repeat("é", 1510)
 	got := summarize("Description", long)
-	if !strings.Contains(got, "truncated, 1510 characters total") {
-		t.Fatalf("expected a truncation notice, got %q", got[len(got)-60:])
+	if got != "Description: "+long {
+		t.Fatal("preview must preserve the full content")
 	}
 	if strings.Contains(got, "�") {
 		t.Fatal("truncation broke a multi-byte rune")

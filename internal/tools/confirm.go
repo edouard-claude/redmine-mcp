@@ -12,14 +12,10 @@ import (
 	"github.com/mark3labs/mcp-go/server"
 )
 
-// maxPreview caps how much free-form text (description, notes) is echoed back
-// in a confirmation prompt, in runes.
-const maxPreview = 1500
-
 // confirmTimeout bounds how long a write waits for the user's answer.
 const confirmTimeout = 10 * time.Minute
 
-const elicitationUnsupportedMsg = "write aborted: this client does not support MCP elicitation, so the change could not be confirmed by a human. Show the change to the user and let them run the equivalent CLI command, or set REDMINE_AUTO_WRITE=1 in the server environment if the client already asks for approval before every tool call."
+const elicitationUnsupportedMsg = "write aborted: this client does not support MCP elicitation, so the change could not be confirmed by a human. Use the draft confirmation flow to review and explicitly approve the change in conversation."
 
 // clientSupportsElicitation reports whether the client advertised the
 // elicitation capability at initialization. mcp-go does not check this itself
@@ -73,6 +69,10 @@ func confirmWrite(ctx context.Context, s *server.MCPServer, title, why string, f
 		return nil
 	}
 
+	return requestConfirmation(ctx, s, title, why, fields)
+}
+
+func requestConfirmation(ctx context.Context, s *server.MCPServer, title, why string, fields []string) *mcp.CallToolResult {
 	if !clientSupportsElicitation(ctx) {
 		return mcp.NewToolResultError(elicitationUnsupportedMsg)
 	}
@@ -125,12 +125,15 @@ func confirmWrite(ctx context.Context, s *server.MCPServer, title, why string, f
 		return mcp.NewToolResultError(fmt.Sprintf("write aborted: confirmation request failed: %v", err))
 	}
 
+	if result == nil {
+		return mcp.NewToolResultError("write aborted: client returned no confirmation response")
+	}
 	switch result.Action {
 	case mcp.ElicitationResponseActionAccept:
 	case mcp.ElicitationResponseActionDecline:
-		return mcp.NewToolResultError("write aborted: the user declined the change. Do not retry without new instructions.")
+		return mcp.NewToolResultError("write aborted: the client returned decline (user refusal or client policy). Do not retry without new instructions.")
 	default:
-		return mcp.NewToolResultError("write aborted: the user cancelled the confirmation. Do not retry without new instructions.")
+		return mcp.NewToolResultError("write aborted: the client returned cancel. Do not retry without new instructions.")
 	}
 
 	content, ok := result.Content.(map[string]any)
@@ -173,16 +176,13 @@ func truthy(v any) bool {
 	return false
 }
 
-// summarize renders a labelled value for a confirmation prompt, truncating
-// long free-form text on a rune boundary.
+// summarize renders a labelled value for a confirmation prompt, preserving
+// the full value so the user can review the complete write.
 func summarize(label, value string) string {
 	value = strings.TrimSpace(value)
 	if value == "" {
 		return ""
 	}
-	runes := []rune(value)
-	if len(runes) > maxPreview {
-		return fmt.Sprintf("%s: %s… (truncated, %d characters total)", label, string(runes[:maxPreview]), len(runes))
-	}
+
 	return label + ": " + value
 }

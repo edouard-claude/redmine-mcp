@@ -9,7 +9,7 @@ import (
 	"github.com/mark3labs/mcp-go/server"
 )
 
-func registerUpdateComment(s *server.MCPServer, client *redmine.Client) {
+func registerUpdateComment(s *server.MCPServer, client *redmine.Client, gate *writeGate) {
 	tool := mcp.NewTool("update_comment",
 		mcp.WithDescription("Edit an existing comment (journal entry) on a Redmine issue. Use get_comments first to find the journal ID."),
 		mcp.WithNumber("journal_id",
@@ -21,6 +21,7 @@ func registerUpdateComment(s *server.MCPServer, client *redmine.Client) {
 			mcp.Required(),
 		),
 		withChangeSummary(),
+		withConfirmationMode(),
 		mcp.WithReadOnlyHintAnnotation(false),
 		mcp.WithDestructiveHintAnnotation(true),
 		mcp.WithIdempotentHintAnnotation(true),
@@ -41,17 +42,16 @@ func registerUpdateComment(s *server.MCPServer, client *redmine.Client) {
 			return abort, nil
 		}
 
-		if abort := confirmWrite(ctx, s,
+		return gate.run(ctx, s, req,
 			fmt.Sprintf("Replace the content of comment #%d on %s", journalID, client.BaseURL()),
 			why,
-			[]string{summarize("New content", notes)}); abort != nil {
-			return abort, nil
-		}
+			[]string{summarize("New content", notes)}, func() (*mcp.CallToolResult, error) {
 
-		if err := client.UpdateJournal(journalID, notes); err != nil {
-			return mcp.NewToolResultError(fmt.Sprintf("update failed: %v", err)), nil
-		}
+				if err := client.UpdateJournal(journalID, notes); err != nil {
+					return mcp.NewToolResultError(fmt.Sprintf("update failed: %v", err)), nil
+				}
 
-		return mcp.NewToolResultText(fmt.Sprintf("Comment #%d updated successfully.", journalID)), nil
+				return mcp.NewToolResultText(fmt.Sprintf("Comment #%d updated successfully.", journalID)), nil
+			})
 	})
 }

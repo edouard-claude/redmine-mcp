@@ -28,7 +28,7 @@ func registerListGroups(s *server.MCPServer, client *redmine.Client) {
 	})
 }
 
-func registerAddGroupUser(s *server.MCPServer, client *redmine.Client) {
+func registerAddGroupUser(s *server.MCPServer, client *redmine.Client, gate *writeGate) {
 	tool := mcp.NewTool("add_group_user",
 		mcp.WithDescription("Add an existing user to a Redmine group (requires an admin API key). The user inherits every project membership and role the group has — prefer this over add_project_member when a project's access is managed through a group."),
 		mcp.WithString("group",
@@ -40,6 +40,7 @@ func registerAddGroupUser(s *server.MCPServer, client *redmine.Client) {
 			mcp.Required(),
 		),
 		withChangeSummary(),
+		withConfirmationMode(),
 		mcp.WithReadOnlyHintAnnotation(false),
 		mcp.WithDestructiveHintAnnotation(true),
 		mcp.WithIdempotentHintAnnotation(false),
@@ -70,19 +71,18 @@ func registerAddGroupUser(s *server.MCPServer, client *redmine.Client) {
 			return mcp.NewToolResultError(fmt.Sprintf("user %q resolved to %q which is not a numeric ID", user, resolved)), nil
 		}
 
-		if abort := confirmWrite(ctx, s,
+		return gate.run(ctx, s, req,
 			fmt.Sprintf("Add a user to group %q on %s", group, client.BaseURL()),
 			why,
 			[]string{
 				summarize("User", fmt.Sprintf("%s (id %d)", user, userID)),
 				summarize("Group", fmt.Sprintf("%s (id %d)", group, groupID)),
-			}); abort != nil {
-			return abort, nil
-		}
+			}, func() (*mcp.CallToolResult, error) {
 
-		if err := client.AddGroupUser(groupID, userID); err != nil {
-			return mcp.NewToolResultError(fmt.Sprintf("add to group failed: %v", err)), nil
-		}
-		return mcp.NewToolResultText(fmt.Sprintf("%s added to group %s. They now inherit the group's project memberships.", user, group)), nil
+				if err := client.AddGroupUser(groupID, userID); err != nil {
+					return mcp.NewToolResultError(fmt.Sprintf("add to group failed: %v", err)), nil
+				}
+				return mcp.NewToolResultText(fmt.Sprintf("%s added to group %s. They now inherit the group's project memberships.", user, group)), nil
+			})
 	})
 }
