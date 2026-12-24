@@ -1,5 +1,7 @@
 # redmine-mcp
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-edouard-claude-redmine-mcp-77b01053/badge.svg)](https://www.tensorblock.co/mcp/servers/github-edouard-claude-redmine-mcp-77b01053)
+
 A single Go binary that exposes [Redmine](https://www.redmine.org/) through two interfaces:
 
 - an **[MCP](https://modelcontextprotocol.io/) server** over stdio (JSON-RPC) — for Claude Desktop, Claude Code, and any MCP-aware client;
